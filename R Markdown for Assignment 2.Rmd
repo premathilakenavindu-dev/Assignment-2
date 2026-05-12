@@ -1,0 +1,168 @@
+```{r}
+df <- read.csv("student_scores.csv")
+
+head(df)
+```
+
+```{r}
+library(tidyverse)
+library(ggplot2)
+
+# Load data
+df <- read.csv("student_scores.csv")
+
+ggplot(df, aes(x = Hours, y = Scores)) +
+  
+  geom_point(
+    size = 4,
+    color = "#4F46E5",
+    alpha = 0.9
+  ) +
+  
+  geom_smooth(
+    method = "lm",
+    se = TRUE,
+    color = "#DC2626",
+    fill = "#FCA5A5",
+    linewidth = 1.5
+  ) +
+  
+  labs(
+    title = "Does More Studying Really Improve Scores?",
+    subtitle = "A visual look at study hours vs exam performance",
+    x = "Hours Spent Studying",
+    y = "Exam Score (%)",
+    caption = "Source: Student Performance Dataset"
+  ) +
+  
+  theme_minimal(base_size = 14) +
+  
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 22,
+      color = "#111827"
+    ),
+    
+    plot.subtitle = element_text(
+      size = 13,
+      color = "#4B5563",
+      margin = margin(b = 15)
+    ),
+    
+    axis.title = element_text(
+      face = "bold",
+      color = "#111827"
+    ),
+    
+    panel.grid.minor = element_blank(),
+    
+    panel.grid.major = element_line(
+      color = "#E5E7EB",
+      linewidth = 0.5
+    ),
+    
+    plot.background = element_rect(
+      fill = "#F9FAFB",
+      color = NA
+    ),
+    
+    panel.background = element_rect(
+      fill = "#F9FAFB",
+      color = NA
+    )
+  )
+```
+```{r}
+df$predicted <- predict(grind_model)
+
+ggplot(df, aes(x = Hours, y = Scores)) +
+  geom_smooth(method = "lm", color = "black", linetype = "dashed", se = FALSE) +
+  geom_segment(aes(xend = Hours, yend = predicted, color = Scores > predicted), alpha = 0.6) +
+  
+  geom_point(aes(color = Scores > predicted), size = 3) +
+  scale_color_manual(values = c("TRUE" = "#2ecc71", "FALSE" = "#e74c3c"), 
+                     labels = c("TRUE" = "High Efficiency (Smart)", "FALSE" = "Low Efficiency (Hard)"),
+                     name = "Study Style") +
+  labs(title = "The Efficiency Gap",
+       subtitle = "Green lines show students performing above the average trend",
+       x = "Hours Spent Studying",
+       y = "Exam Score") +
+  theme_minimal()
+```
+
+
+```{r}
+grind_model <- lm(Scores ~ Hours, data = df)
+
+summary(grind_model)
+```
+```{r}
+library(shiny)
+library(tidyverse)
+
+df <- data.frame(
+  Hours = c(2.5, 5.1, 3.2, 8.5, 3.5, 1.5, 9.2, 5.5, 8.3, 2.7, 7.7, 5.9, 4.5, 3.3, 1.1, 8.9, 2.5, 1.9, 6.1, 7.4, 2.7, 4.8, 3.8, 6.9, 7.8),
+  Scores = c(21, 47, 27, 75, 30, 20, 88, 60, 81, 25, 85, 62, 41, 42, 17, 95, 30, 24, 67, 69, 30, 54, 35, 76, 86)
+)
+
+grind_model <- lm(Scores ~ Hours, data = df)
+
+ui <- fluidPage(
+  theme = shinythemes::shinytheme("flatly"), 
+  titlePanel("The Student Grind: Score Predictor"),
+  
+  sidebarLayout(
+    sidebarPanel(
+      helpText("Enter your daily study hours to see your predicted exam score."),
+      sliderInput("hours", "Hours Studied:", 
+                  min = 0, max = 15, value = 5, step = 0.5),
+      hr(),
+      tags$b("Study Tip:"),
+      textOutput("smart_tip")
+    ),
+    
+    mainPanel(
+      h3("Predicted Results"),
+      wellPanel(
+        h1(textOutput("prediction"), style = "color: #2c3e50; text-align: center;")
+      ),
+      plotOutput("distPlot")
+    )
+  )
+)
+
+server <- function(input, output) {
+  
+  output$prediction <- renderText({
+    new_data <- data.frame(Hours = input$hours)
+    pred <- predict(grind_model, newdata = new_data)
+    
+    final_score <- ifelse(pred > 100, 100, round(pred, 1))
+    paste0(final_score, "%")
+  })
+  
+  output$smart_tip <- renderText({
+    if (input$hours < 3) {
+      "You're in the 'Danger Zone.' Consider increasing your focus time to see a real jump in marks."
+    } else if (input$hours >= 3 && input$hours <= 8) {
+      "The Sweet Spot! You are maximizing your learning without burning out. Keep it up!"
+    } else {
+      "Diminishing Returns! Studying over 8 hours can lead to fatigue. Remember, rest is part of the grind."
+    }
+  })
+  
+  output$distPlot <- renderPlot({
+    ggplot(df, aes(x = Hours, y = Scores)) +
+      geom_point(alpha = 0.5) +
+      geom_smooth(method = "lm", color = "red", se = FALSE) +
+      geom_point(aes(x = input$hours, y = predict(grind_model, data.frame(Hours = input$hours))), 
+                 color = "green", size = 5) +
+      labs(caption = "The green dot shows your predicted position on the trend line.") +
+      theme_minimal()
+  })
+}
+
+shinyApp(ui = ui, server = server)
+```
+
